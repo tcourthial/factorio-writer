@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Factorio text blueprint generator</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#1e1e1e;color:#e8e8e8;max-width:760px;margin:2rem auto;padding:0 1rem}
+h1{font-size:22px;font-weight:500}
+label,.muted{font-size:13px;color:#aaa}
+.row{display:flex;flex-wrap:wrap;gap:16px;margin:0 0 14px}
+.fld{display:flex;flex-direction:column;gap:4px}
+textarea,select,button{background:#2b2b2b;color:#e8e8e8;border:1px solid #555;border-radius:6px;padding:6px 8px;font:inherit}
+button{cursor:pointer}button:hover{background:#3a3a3a}
+#prev{display:block;max-width:100%;image-rendering:pixelated;margin-top:8px}
+#out{width:100%;height:90px;font-family:monospace;font-size:11px;box-sizing:border-box}
+.warn{font-size:13px;color:#e8b400}.err{font-size:13px;color:#ff6b6b}
+</style>
+</head>
+<body>
+<h1>Factorio text blueprint generator</h1>
+<div class="fld" style="margin-bottom:14px">
+  <label for="txt">Text (new line = new row)</label>
+  <textarea id="txt" rows="2">Your text here</textarea>
+  <span id="err" class="err"></span>
+</div>
+<div class="row">
+  <div class="fld"><label for="fg">Letter tile</label><select id="fg"></select></div>
+  <div class="fld"><label for="bg">Background tile</label><select id="bg"></select></div>
+  <div class="fld"><label for="fr">Frame tile</label><select id="fr"></select></div>
+</div>
+<div class="row">
+  <div class="fld"><label for="sc">Letter size <span id="scv"></span>x</label><input type="range" id="sc" min="1" max="5" step="1" value="1"></div>
+  <div class="fld"><label for="th">Extra thickness <span id="thv"></span></label><input type="range" id="th" min="0" max="4" step="1" value="0"></div>
+  <div class="fld"><label for="pd">Border <span id="pdv"></span> tiles</label><input type="range" id="pd" min="0" max="8" step="1" value="2"></div>
+  <div class="fld"><label for="fw">Frame width <span id="fwv"></span></label><input type="range" id="fw" min="0" max="4" step="1" value="1"></div>
+</div>
+<canvas id="prev" width="10" height="10"></canvas>
+<p id="stats" class="muted"></p>
+<p id="warn" class="warn"></p>
+<textarea id="out" readonly></textarea>
+<p><button id="cp">Copy blueprint string</button> <span id="cpm" class="muted"></span></p>
+<p class="muted">In game: shortcut bar → Import string → paste → Import.</p>
+<script>
+const F={A:'0E11111F111111',B:'1E11111E11111E',C:'0E11101010110E',D:'1E11111111111E',E:'1F10101E10101F',F:'1F10101E101010',G:'0E11101711110F',H:'1111111F111111',I:'0E04040404040E',J:'0702020202120C',K:'11121418141211',L:'1010101010101F',M:'111B1515111111',N:'11111915131111',O:'0E11111111110E',P:'1E11111E101010',Q:'0E11111115120D',R:'1E11111E141211',S:'0F10100E01011E',T:'1F040404040404',U:'1111111111110E',V:'11111111110A04',W:'1111111515150A',X:'11110A040A1111',Y:'1111110A040404',Z:'1F01020408101F','0':'0E11131519110E','1':'040C040404040E','2':'0E11010204081F','3':'1F02040201110E','4':'02060A121F0202','5':'1F101E0101110E','6':'0608101E11110E','7':'1F010204080808','8':'0E11110E11110E','9':'0E11110F01020C',' ':'00000000000000','-':'0000001F000000','.':'00000000000C0C','!':'04040404040004','?':'0E110102040004',':':'000C0C000C0C00','/':'01010204081010','#':'0A0A1F0A1F0A0A','+':'0004041F040400',',':'000000000C0408','_':'0000000000001F','(':'02040808080402',')':'08040202020408',"'":'04040800000000'};
+const TILES=[['stone-path','Stone brick',1,'#a89a7e'],['concrete','Concrete',2,'#8a8a85'],['hazard-concrete-left','Hazard concrete',3,'#d9a300'],['refined-concrete','Refined concrete',4,'#4a4a48'],['refined-hazard-concrete-left','Refined hazard concrete',5,'#f0bd00']];
+const T={};TILES.forEach(t=>T[t[0]]={name:t[1],rank:t[2],col:t[3]});
+const $=id=>document.getElementById(id);
+function fill(id,def,none){const s=$(id);if(none)s.add(new Option('None',''));TILES.forEach(t=>s.add(new Option(t[1],t[0],false,t[0]===def)));}
+fill('fg','refined-concrete');fill('bg','hazard-concrete-left',true);fill('fr','refined-concrete');
+function build(){
+  const s=+$('sc').value,t=+$('th').value,lines=$('txt').value.toUpperCase().split('\n');
+  const on=new Set(),adv=6*s+t,lh=9*s+t;let W=0;
+  lines.forEach((ln,li)=>{const ch=[...ln];if(ch.length)W=Math.max(W,ch.length*adv-s);
+    ch.forEach((c,ci)=>{const g=F[c]||F['?'];
+      for(let r=0;r<7;r++){const v=parseInt(g.substr(r*2,2),16);
+        for(let b=0;b<5;b++)if(v&(16>>b))
+          for(let dy=0;dy<s+t;dy++)for(let dx=0;dx<s+t;dx++)on.add((ci*adv+b*s+dx)+','+(li*lh+r*s+dy));}});});
+  return{on,W,H:lines.length*lh-2*s,pad:+$('pd').value,fw:+$('fw').value,fg:$('fg').value,bg:$('bg').value,fr:$('fr').value};
+}
+function each(m,f){const o=m.pad+m.fw;
+  for(let y=-o;y<m.H+o;y++)for(let x=-o;x<m.W+o;x++){
+    const inFrame=x<-m.pad||x>=m.W+m.pad||y<-m.pad||y>=m.H+m.pad;
+    const n=inFrame?m.fr:(m.on.has(x+','+y)?m.fg:m.bg);if(n)f(x,y,n);}}
+function draw(m){const o=m.pad+m.fw,w=m.W+2*o,h=m.H+2*o,c=$('prev'),px=Math.max(2,Math.min(8,Math.floor(720/w)));
+  c.width=w*px;c.height=h*px;const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);
+  each(m,(x,y,n)=>{g.fillStyle=T[n].col;g.fillRect((x+o)*px,(y+o)*px,px,px);});return[w,h];}
+async function enc(obj){const cs=new CompressionStream('deflate');const w=cs.writable.getWriter();
+  w.write(new TextEncoder().encode(JSON.stringify(obj)));w.close();
+  const buf=new Uint8Array(await new Response(cs.readable).arrayBuffer());let bin='';
+  for(let i=0;i<buf.length;i+=8192)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+8192));return '0'+btoa(bin);}
+let seq=0;
+async function update(){
+  ['sc','th','pd','fw'].forEach(k=>$(k+'v').textContent=$(k).value);$('cpm').textContent='';
+  const raw=$('txt').value;
+  if(!raw.trim()){$('err').textContent='Enter some text first';$('out').value='';$('stats').textContent='';$('warn').textContent='';return;}
+  $('err').textContent='';
+  const m=build(),[w,h]=draw(m),tl=[],cnt={},ox=Math.floor(m.W/2),oy=Math.floor(m.H/2);
+  each(m,(x,y,n)=>{tl.push({name:n,position:{x:x-ox,y:y-oy}});cnt[n]=(cnt[n]||0)+1;});
+  $('stats').textContent=w+' x '+h+' tiles. '+Object.entries(cnt).map(([k,v])=>v.toLocaleString()+' '+T[k].name.toLowerCase()).join(', ');
+  $('warn').textContent=m.bg===m.fg?'Letter and background tiles are the same, so the text will be invisible.':(m.bg&&T[m.bg].rank>T[m.fg].rank?'The background tile ranks higher than the letter tile, so its edges will eat into the letters.':'');
+  const bp={blueprint:{item:'blueprint',label:raw.replace(/\n/g,' ').slice(0,100),
+    icons:[{signal:{type:'item',name:m.fg.replace('-left','')},index:1}],tiles:tl,version:562949953421312}};
+  const my=++seq;
+  try{const s=await enc(bp);if(my===seq)$('out').value=s;}
+  catch(e){$('out').value='';$('err').textContent='Your browser can\'t compress here. Try a recent Chrome, Firefox or Safari.';}
+}
+['txt','fg','bg','fr','sc','th','pd','fw'].forEach(id=>$(id).addEventListener('input',update));
+$('cp').addEventListener('click',async()=>{const o=$('out');if(!o.value)return;
+  try{await navigator.clipboard.writeText(o.value);$('cpm').textContent='Copied';}
+  catch(e){o.select();$('cpm').textContent='Text selected. Press Ctrl+C to copy.';}});
+update();
+</script>
+</body>
+</html>
